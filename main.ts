@@ -53,6 +53,11 @@ function loadPosts(): PostRef[] {
     if (!match) {
       fail(`not an X status URL: ${entry}`);
     }
+    // Status ids are snowflakes; anything this short is a typo or a
+    // truncated paste, not a post from this bounty window.
+    if (match[2].length < 15) {
+      fail(`status id looks truncated: ${entry}`);
+    }
     refs.push({ url: entry, handle: match[1], id: match[2] });
   }
   const handles = new Set(refs.map((r) => r.handle.toLowerCase()));
@@ -75,12 +80,21 @@ function main(): void {
   const postsJson = readFileSync(join(here, "POSTS.json"), "utf8");
   writeFileSync(join(outDir, "POSTS.json"), postsJson);
 
-  // A small deterministic summary next to it.
+  // A small deterministic summary next to it. Posts are listed oldest
+  // first (status ids grow with time), so the summary does not depend
+  // on the order someone happened to paste them into POSTS.json.
+  const ordered = [...refs].sort((a, b) =>
+    a.id.length !== b.id.length
+      ? a.id.length - b.id.length
+      : a.id < b.id
+        ? -1
+        : 1,
+  );
   const summary = {
     competition: "boost-x-daily-20261207-2000",
     account: refs[0].handle,
     count: refs.length,
-    posts: refs.map((r) => r.url),
+    posts: ordered.map((r) => r.url),
   };
   writeFileSync(
     join(outDir, "summary.json"),
